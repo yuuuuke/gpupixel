@@ -121,8 +121,18 @@ void GPUPixelContext::CreateContext() {
                           forParameter:NSOpenGLContextParameterSwapInterval];
   LOG_INFO("macOS OpenGL context created successfully");
 #elif defined(GPUPIXEL_ANDROID)
+  // When the calling thread already has an active EGL context (e.g.
+  // GLSurfaceView renderer), reuse it directly — all GPU operations run
+  // inline on the same thread and context.  This avoids cross-context
+  // texture sharing and GL state corruption issues.
+  if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
+    use_external_context_ = true;
+    LOG_INFO("Using external EGL context — GPU ops will run inline on calling thread");
+    return;
+  }
+
+  // Standalone path: create GPUPixel's own EGL context and worker thread.
   LOG_DEBUG("Creating Android EGL context");
-  // Initialize EGL
   egl_display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
   if (egl_display_ == EGL_NO_DISPLAY) {
     LOG_ERROR("Failed to get EGL display");
@@ -134,21 +144,12 @@ void GPUPixelContext::CreateContext() {
     LOG_ERROR("Failed to initialize EGL");
     return;
   }
-  LOG_DEBUG("EGL initialized: version major:{} minor:{}", major, minor);
 
-  // Configure EGL - support both PBUFFER (off-screen) and WINDOW (window) Surface
-  // This allows it to be used for both off-screen rendering (filter processing) and window rendering (display to screen)
   const EGLint configAttribs[] = {
-      EGL_RED_SIZE, 8,           // 8 bits for red channel
-      EGL_GREEN_SIZE, 8,         // 8 bits for green channel
-      EGL_BLUE_SIZE, 8,          // 8 bits for blue channel
-      EGL_ALPHA_SIZE, 8,         // 8 bits for alpha channel
-      EGL_DEPTH_SIZE, 16,        // 16 bits for depth buffer
-      EGL_STENCIL_SIZE, 0,       // 0 bits for stencil buffer (not used)
-      EGL_SURFACE_TYPE,
-      EGL_PBUFFER_BIT | EGL_WINDOW_BIT,  // Key: support both off-screen and window Surface
-      EGL_RENDERABLE_TYPE,
-      EGL_OPENGL_ES2_BIT,        // Use OpenGL ES 2.0
+      EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+      EGL_DEPTH_SIZE, 16, EGL_STENCIL_SIZE, 0,
+      EGL_SURFACE_TYPE, EGL_PBUFFER_BIT | EGL_WINDOW_BIT,
+      EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
       EGL_NONE};
 
   EGLint numConfigs;
@@ -158,9 +159,7 @@ void GPUPixelContext::CreateContext() {
     return;
   }
 
-  // Create EGL context
   const EGLint contextAttribs[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
-
   egl_context_ = eglCreateContext(egl_display_, egl_config_, EGL_NO_CONTEXT,
                                   contextAttribs);
   if (egl_context_ == EGL_NO_CONTEXT) {
@@ -168,9 +167,7 @@ void GPUPixelContext::CreateContext() {
     return;
   }
 
-  // Create offscreen rendering surface
   const EGLint pbufferAttribs[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
-
   egl_surface_ =
       eglCreatePbufferSurface(egl_display_, egl_config_, pbufferAttribs);
   if (egl_surface_ == EGL_NO_SURFACE) {
@@ -178,11 +175,11 @@ void GPUPixelContext::CreateContext() {
     return;
   }
 
-  // Set current context
   if (!eglMakeCurrent(egl_display_, egl_surface_, egl_surface_, egl_context_)) {
     LOG_ERROR("Failed to make EGL context current");
     return;
   }
+  context_created_ = true;
   LOG_INFO("Android EGL context created successfully");
 #elif defined(GPUPIXEL_WIN) || defined(GPUPIXEL_LINUX)
   LOG_DEBUG("Creating Windows/Linux OpenGL context");
@@ -268,6 +265,10 @@ void GPUPixelContext::PresentBufferForDisplay() {
 void GPUPixelContext::ReleaseContext() {
   LOG_DEBUG("Releasing OpenGL context");
 #if defined(GPUPIXEL_ANDROID)
+  if (use_external_context_) {
+    Clean();
+    return;
+  }
   if (egl_display_ != EGL_NO_DISPLAY) {
     eglMakeCurrent(egl_display_, EGL_NO_SURFACE, EGL_NO_SURFACE,
                    EGL_NO_CONTEXT);
@@ -313,6 +314,96 @@ void GPUPixelContext::SyncRunWithContext(std::function<void(void)> task) {
   LOG_TRACE("Running task synchronously (WebGL)");
   UseAsCurrent();
   task();
+#elif defined(GPUPIXEL_ANDROID)
+  if (use_external_context_) {
+    // --- Save all GL state that GPUPixel may modify ---
+    GLint st_fb = 0, st_rb = 0, st_prog = 0, st_tex = 0, st_buf = 0,
+          st_elem_buf = 0, st_blend = 0, st_scissor = 0, st_depth = 0,
+          st_cull = 0;
+    GLint st_vp[4] = {0};
+    GLint st_tex2d[8] = {0};
+    GLint st_tex_oes[8] = {0};
+    GLint st_va_enabled[4] = {0};
+    GLint st_color_mask[4] = {0};
+
+    GL_CALL(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &st_fb));
+    GL_CALL(glGetIntegerv(GL_RENDERBUFFER_BINDING, &st_rb));
+    GL_CALL(glGetIntegerv(GL_VIEWPORT, st_vp));
+    GL_CALL(glGetIntegerv(GL_CURRENT_PROGRAM, &st_prog));
+    GL_CALL(glGetIntegerv(GL_ACTIVE_TEXTURE, &st_tex));
+    GL_CALL(glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &st_buf));
+    GL_CALL(glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &st_elem_buf));
+    GL_CALL(glGetIntegerv(GL_BLEND, &st_blend));
+    GL_CALL(glGetIntegerv(GL_SCISSOR_TEST, &st_scissor));
+    GL_CALL(glGetIntegerv(GL_DEPTH_TEST, &st_depth));
+    GL_CALL(glGetIntegerv(GL_CULL_FACE, &st_cull));
+    GL_CALL(glGetIntegerv(GL_COLOR_WRITEMASK, st_color_mask));
+    for (int i = 0; i < 4; i++) {
+      GL_CALL(glGetVertexAttribiv(
+          static_cast<GLuint>(i), GL_VERTEX_ATTRIB_ARRAY_ENABLED,
+          &st_va_enabled[i]));
+    }
+    // Save texture bindings on units 0-7 (GPUPixel uses many units)
+    for (int i = 0; i < 8; i++) {
+      GL_CALL(glActiveTexture(GL_TEXTURE0 + i));
+      GL_CALL(glGetIntegerv(GL_TEXTURE_BINDING_2D, &st_tex2d[i]));
+#ifdef GL_TEXTURE_BINDING_EXTERNAL_OES
+      GL_CALL(glGetIntegerv(GL_TEXTURE_BINDING_EXTERNAL_OES, &st_tex_oes[i]));
+#endif
+    }
+
+    // --- Execute GPUPixel processing ---
+    task();
+
+    // Flush GPU commands so the output texture is ready for subsequent use
+    GL_CALL(glFinish());
+
+    // --- Restore GL state in reverse dependency order ---
+    GL_CALL(glUseProgram(static_cast<GLuint>(st_prog)));
+    GL_CALL(glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(st_fb)));
+    GL_CALL(glBindRenderbuffer(GL_RENDERBUFFER, static_cast<GLuint>(st_rb)));
+    GL_CALL(glViewport(st_vp[0], st_vp[1], static_cast<GLsizei>(st_vp[2]),
+                       static_cast<GLsizei>(st_vp[3])));
+    GL_CALL(glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(st_buf)));
+    GL_CALL(
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(st_elem_buf)));
+    // Restore texture bindings
+    for (int i = 0; i < 8; i++) {
+      GL_CALL(glActiveTexture(GL_TEXTURE0 + i));
+      GL_CALL(glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(st_tex2d[i])));
+#ifdef GL_TEXTURE_EXTERNAL_OES
+      GL_CALL(glBindTexture(GL_TEXTURE_EXTERNAL_OES,
+                            static_cast<GLuint>(st_tex_oes[i])));
+#endif
+    }
+    GL_CALL(glActiveTexture(static_cast<GLenum>(st_tex)));
+    // Restore vertex attrib arrays
+    for (int i = 0; i < 4; i++) {
+      if (st_va_enabled[i]) {
+        GL_CALL(glEnableVertexAttribArray(static_cast<GLuint>(i)));
+      } else {
+        GL_CALL(glDisableVertexAttribArray(static_cast<GLuint>(i)));
+      }
+    }
+    // Restore feature enables
+    if (st_blend) { GL_CALL(glEnable(GL_BLEND)); } else { GL_CALL(glDisable(GL_BLEND)); }
+    if (st_scissor) { GL_CALL(glEnable(GL_SCISSOR_TEST)); } else { GL_CALL(glDisable(GL_SCISSOR_TEST)); }
+    if (st_depth) { GL_CALL(glEnable(GL_DEPTH_TEST)); } else { GL_CALL(glDisable(GL_DEPTH_TEST)); }
+    if (st_cull) { GL_CALL(glEnable(GL_CULL_FACE)); } else { GL_CALL(glDisable(GL_CULL_FACE)); }
+    GL_CALL(glColorMask(static_cast<GLboolean>(st_color_mask[0]),
+                        static_cast<GLboolean>(st_color_mask[1]),
+                        static_cast<GLboolean>(st_color_mask[2]),
+                        static_cast<GLboolean>(st_color_mask[3])));
+    // We restored an external program, so GPUPixel must not assume its own
+    // shader cache still matches the actual GL state on the next frame.
+    current_shader_program_ = nullptr;
+    return;
+  }
+  LOG_TRACE("Running task on task queue");
+  task_queue_->runTask([=]() {
+    UseAsCurrent();
+    task();
+  });
 #else
   LOG_TRACE("Running task on task queue");
   task_queue_->runTask([=]() {

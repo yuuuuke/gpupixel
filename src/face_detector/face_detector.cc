@@ -40,6 +40,7 @@ std::vector<float> FaceDetector::Detect(const uint8_t* data,
                                         int width,
                                         int height,
                                         int stride,
+                                        int64_t timestamp_ms,
                                         GPUPIXEL_MODE_FMT fmt,
                                         GPUPIXEL_FRAME_TYPE type) {
   mars_vision::MarsImage image;
@@ -53,7 +54,7 @@ std::vector<float> FaceDetector::Detect(const uint8_t* data,
   }
   image.stride = stride;
   image.rotate_type = mars_vision::RotateType::CLOCKWISE_0;
-  image.timestamp = 0;
+  image.timestamp = timestamp_ms;
 
   std::vector<mars_vision::FaceLandmarkerResult> face_results;
   std::vector<float> landmarks;

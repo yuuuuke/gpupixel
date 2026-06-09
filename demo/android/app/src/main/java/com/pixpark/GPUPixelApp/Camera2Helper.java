@@ -60,6 +60,8 @@ public class Camera2Helper {
     private boolean mMirrorEnabled = true;  // Default to true for front camera mirroring
 
     private boolean mIsCameraOpened = false;
+    private int mSessionGeneration = 0;
+    private int mOpenGeneration = 0;
 
     public interface FrameCallback {
         void onFrameAvailable(byte[] rgbaData, int width, int height);
@@ -84,6 +86,9 @@ public class Camera2Helper {
     }
 
     private void startBackgroundThread() {
+        if (mBackgroundThread != null) {
+            return;
+        }
         mBackgroundThread = new HandlerThread("CameraBackground");
         mBackgroundThread.start();
         mBackgroundHandler = new Handler(mBackgroundThread.getLooper());
@@ -158,7 +163,9 @@ public class Camera2Helper {
                 throw new RuntimeException("Time out waiting to lock camera opening.");
             }
 
+            final int openGeneration = ++mOpenGeneration;
             mCameraManager.openCamera(cameraId, mStateCallback, mBackgroundHandler);
+            Log.d(TAG, "Opening camera " + cameraId + " generation=" + openGeneration);
         } catch (CameraAccessException e) {
             Log.e(TAG, "Failed to access camera", e);
         } catch (InterruptedException e) {
@@ -213,9 +220,28 @@ public class Camera2Helper {
         @Override
         public void onOpened(@NonNull CameraDevice cameraDevice) {
             mCameraOpenCloseLock.release();
+
+            if (mBackgroundHandler == null) {
+                Log.w(TAG, "Camera opened after background thread stopped, closing stale device");
+                cameraDevice.close();
+                return;
+            }
+
+            if (mCameraId != null && !mCameraId.equals(cameraDevice.getId())) {
+                Log.w(TAG, "Camera opened with stale id " + cameraDevice.getId()
+                        + ", expected " + mCameraId + ", closing stale device");
+                cameraDevice.close();
+                return;
+            }
+
+            if (mCameraDevice != null && mCameraDevice != cameraDevice) {
+                Log.w(TAG, "Replacing stale camera device before session creation");
+                mCameraDevice.close();
+            }
+
             mCameraDevice = cameraDevice;
-            createCaptureSession();
             mIsCameraOpened = true;
+            createCaptureSession();
         }
 
         @Override
@@ -239,6 +265,7 @@ public class Camera2Helper {
     private void createCaptureSession() {
         try {
             if (mCameraDevice == null || mImageReader == null) return;
+            final int sessionGeneration = ++mSessionGeneration;
 
             // Create session
             Surface surface = mImageReader.getSurface();
@@ -252,7 +279,12 @@ public class Camera2Helper {
                         @Override
                         public void onConfigured(
                                 @NonNull CameraCaptureSession cameraCaptureSession) {
-                            if (mCameraDevice == null) return;
+                            if (mCameraDevice == null
+                                    || sessionGeneration != mSessionGeneration
+                                    || mBackgroundHandler == null) {
+                                cameraCaptureSession.close();
+                                return;
+                            }
 
                             mCaptureSession = cameraCaptureSession;
                             try {
@@ -277,6 +309,8 @@ public class Camera2Helper {
                                         request, null, mBackgroundHandler);
                             } catch (CameraAccessException e) {
                                 Log.e(TAG, "Failed to set up capture request", e);
+                            } catch (IllegalStateException e) {
+                                Log.w(TAG, "Capture session was closed before preview could start", e);
                             }
                         }
 
@@ -288,12 +322,19 @@ public class Camera2Helper {
                     }, mBackgroundHandler);
         } catch (CameraAccessException e) {
             Log.e(TAG, "Failed to create capture session", e);
+            if (e.getReason() == CameraAccessException.CAMERA_DISCONNECTED) {
+                Log.w(TAG, "Camera disconnected while creating session, cleaning up stale state");
+                closeCamera();
+            }
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "Camera device became invalid before capture session creation completed", e);
         }
     }
 
     private void closeCamera() {
         try {
             mCameraOpenCloseLock.acquire();
+            mOpenGeneration++;
 
             if (mCaptureSession != null) {
                 mCaptureSession.close();
@@ -312,6 +353,7 @@ public class Camera2Helper {
 
             mCaptureRequestBuilder = null;
             mIsCameraOpened = false;
+            mSessionGeneration++;
         } catch (InterruptedException e) {
             Log.e(TAG, "Interrupted while trying to lock camera closing", e);
         } finally {

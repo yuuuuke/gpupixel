@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <cstdint>
+#include <vector>
 #include "gpupixel/filter/filter.h"
 #include "gpupixel/gpupixel_define.h"
 
@@ -23,6 +25,9 @@ class GPUPIXEL_API BeautyFaceUnitFilter : public Filter {
   void SetSharpen(float sharpen);
   void SetBlurAlpha(float blurAlpha);
   void SetWhite(float white);
+  void SetFaceLandmarks(std::vector<float> landmarks);
+  void SetSkinMask(const uint8_t* mask, int width, int height);
+  void ClearSkinMask();
 
  protected:
   BeautyFaceUnitFilter();
@@ -31,11 +36,24 @@ class GPUPIXEL_API BeautyFaceUnitFilter : public Filter {
   std::shared_ptr<SourceImage> original_image_;
   std::shared_ptr<SourceImage> skin_image_;
   std::shared_ptr<SourceImage> custom_image_;
+  std::shared_ptr<SourceImage> skin_mask_image_;
 
  private:
+  bool HasLookupTextures() const;
+  float GetSkinMaskAvailability() const;
+  void UpdateFaceMaskBounds();
+  static constexpr int kFaceLandmarkPointCount = 106;
+  static constexpr int kMaxTrackedFaces = 4;
+
   float sharpen_factor_ = 0.0;
   float blur_alpha_ = 0.0;
   float white_balance_ = 0.0;
+  std::vector<float> face_landmarks_;
+  bool has_face_ = false;
+  int tracked_face_count_ = 0;
+  std::vector<float> face_centers_;
+  std::vector<float> face_radii_;
+  std::vector<unsigned char> skin_mask_rgba_bytes_;
 };
 
 }  // namespace gpupixel

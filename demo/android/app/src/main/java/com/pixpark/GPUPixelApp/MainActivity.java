@@ -24,6 +24,7 @@ import com.pixpark.gpupixel.GPUPixelFilter;
 import com.pixpark.gpupixel.GPUPixelSinkRawData;
 import com.pixpark.gpupixel.GPUPixelSinkSurface;
 import com.pixpark.gpupixel.GPUPixelSourceRawData;
+import com.pixpark.gpupixel.UNetSkinSegmenter;
 import android.view.Surface;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -36,17 +37,28 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
+    private static final int MAX_CONSECUTIVE_MISSED_FACE_FRAMES = 2;
     private static final int CAMERA_PERMISSION_REQUEST_CODE = 200;
     private static final String TAG = "GPUPixelDemo";
+    private static final float MAX_WHITENESS = 0.67f;
+    private static final float WHITENESS_CURVE_GAMMA = 1.8f;
+
+    private static final int MODEL_MEDIAPIPE = 0;
+    private static final int MODEL_UNET = 1;
 
     Camera2Helper mCamera2Helper;
     private GPUPixelSourceRawData mSourceRawData;
     private GPUPixelFilter mBeautyFilter;
     private GPUPixelFilter mFaceReshapeFilter;
     private GPUPixelFilter mLipstickFilter;
-    private FaceDetector mFaceDetector;
+    private volatile FaceDetector mFaceDetector;
+    private volatile MediaPipeSkinSegmenter mMediaPipeSkinSegmenter;
+    private volatile UNetSkinSegmenter mUNetSkinSegmenter;
+    private volatile int mCurrentModel = MODEL_MEDIAPIPE;
     private GPUPixelSinkSurface mSinkSurface;
     private GPUPixelSinkRawData mCaptureSinkRawData;
+    private int mConsecutiveMissedFaceFrames = 0;
+    private volatile long mLatestSkinMaskTimestampMs = -1L;
 
     private SeekBar mSmoothSeekbar;
     private SeekBar mWhitenessSeekbar;
@@ -83,6 +95,68 @@ public class MainActivity extends AppCompatActivity {
             long fdStart = System.currentTimeMillis();
             mFaceDetector = FaceDetector.Create();
             Log.i(TAG, "FaceDetector init time: " + (System.currentTimeMillis() - fdStart));
+        });
+        mCaptureExecutor.execute(() -> {
+            mMediaPipeSkinSegmenter = new MediaPipeSkinSegmenter(getApplicationContext(),
+                    new MediaPipeSkinSegmenter.Listener() {
+                        @Override
+                        public void onSkinMaskReady(byte[] mask, int width, int height, long timestampMs) {
+                            if (mBeautyFilter == null || timestampMs < mLatestSkinMaskTimestampMs) {
+                                return;
+                            }
+                            mLatestSkinMaskTimestampMs = timestampMs;
+                            int nonZero = 0;
+                            for (int i = 0; i < mask.length; i++) {
+                                if ((mask[i] & 0xFF) > 0) nonZero++;
+                            }
+                            Log.d(TAG, "MediaPipeSkin mask: " + width + "x" + height
+                                    + " nonZero=" + nonZero + "/" + mask.length
+                                    + " (" + (mask.length > 0 ? (nonZero * 100L / mask.length) : 0) + "%)");
+                            if (mCurrentModel == MODEL_MEDIAPIPE) {
+                                mBeautyFilter.SetSkinMask(mask, width, height);
+                            }
+                        }
+
+                        @Override
+                        public void onError(String message, Throwable throwable) {
+                            if (throwable != null) {
+                                Log.e(TAG, "MediaPipeSkinSeg error", throwable);
+                            } else {
+                                Log.w(TAG, message);
+                            }
+                        }
+                    });
+        });
+        mCaptureExecutor.execute(() -> {
+            mUNetSkinSegmenter = new UNetSkinSegmenter(getApplicationContext(),
+                    new UNetSkinSegmenter.Listener() {
+                        @Override
+                        public void onSkinMaskReady(byte[] mask, int width, int height, long timestampMs) {
+                            if (mBeautyFilter == null || timestampMs < mLatestSkinMaskTimestampMs) {
+                                return;
+                            }
+                            mLatestSkinMaskTimestampMs = timestampMs;
+                            int nonZero = 0;
+                            for (int i = 0; i < mask.length; i++) {
+                                if ((mask[i] & 0xFF) > 0) nonZero++;
+                            }
+                            Log.d(TAG, "UNetSkin mask: " + width + "x" + height
+                                    + " nonZero=" + nonZero + "/" + mask.length
+                                    + " (" + (mask.length > 0 ? (nonZero * 100L / mask.length) : 0) + "%)");
+                            if (mCurrentModel == MODEL_UNET) {
+                                mBeautyFilter.SetSkinMask(mask, width, height);
+                            }
+                        }
+
+                        @Override
+                        public void onError(String message, Throwable throwable) {
+                            if (throwable != null) {
+                                Log.e(TAG, "UNetSkinSeg error", throwable);
+                            } else {
+                                Log.w(TAG, message);
+                            }
+                        }
+                    });
         });
 
         // Keep screen on
@@ -208,7 +282,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (mBeautyFilter != null) {
-                    mBeautyFilter.SetProperty("whiteness", progress / 10.0f);
+                    float whiteness = mapWhitenessProgress(progress, seekBar.getMax());
+                    Log.d(TAG, "whiteness slider: progress=" + progress + "/" + seekBar.getMax()
+                            + " mapped=" + whiteness);
+                    mBeautyFilter.SetProperty("whiteness", whiteness);
                 }
             }
 
@@ -272,6 +349,23 @@ public class MainActivity extends AppCompatActivity {
             public void onStopTrackingTouch(SeekBar seekBar) {
             }
         });
+
+        binding.rgModelSelect.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.rb_mediapipe) {
+                mCurrentModel = MODEL_MEDIAPIPE;
+            } else if (checkedId == R.id.rb_unet) {
+                mCurrentModel = MODEL_UNET;
+            }
+            Log.i(TAG, "Model switched to: " + (mCurrentModel == MODEL_MEDIAPIPE ? "MediaPipe" : "U-Net"));
+        });
+    }
+
+    private float mapWhitenessProgress(int progress, int maxProgress) {
+        if (maxProgress <= 0 || progress <= 0) {
+            return 0.0f;
+        }
+        float normalized = Math.min(1.0f, progress / (float) maxProgress);
+        return (float) (Math.pow(normalized, WHITENESS_CURVE_GAMMA) * MAX_WHITENESS);
     }
 
     /**
@@ -285,6 +379,7 @@ public class MainActivity extends AppCompatActivity {
      * 5. Initialize face detection
      * 6. Set camera frame callback
      */
+    private int mFrameIdx = 0;
     private void setupCamera() {
         long start = System.currentTimeMillis();
         // Create and initialize camera (using Camera2 API)
@@ -349,18 +444,37 @@ public class MainActivity extends AppCompatActivity {
             int outWidth = (rotation == 90 || rotation == 270) ? height : width;
             int outHeight = (rotation == 90 || rotation == 270) ? width : height;
 
-            // Perform face detection (using rotated data) - skip if detector not ready
+            // Perform skin segmentation - skip if detector not ready
             float[] landmarks = null;
+            long frameTimestampMs = System.nanoTime() / 1_000_000L;
+            if (mCurrentModel == MODEL_MEDIAPIPE) {
+                if (mMediaPipeSkinSegmenter != null && mMediaPipeSkinSegmenter.isReady()) {
+                    mMediaPipeSkinSegmenter.segmentAsync(rotatedData, outWidth, outHeight,
+                            frameTimestampMs);
+                }
+            } else if (mCurrentModel == MODEL_UNET) {
+                if (mUNetSkinSegmenter != null && mUNetSkinSegmenter.isReady()) {
+                    mUNetSkinSegmenter.segmentAsync(rotatedData, outWidth, outHeight,
+                            frameTimestampMs);
+                }
+            }
             if (mFaceDetector != null) {
                 landmarks = mFaceDetector.detect(rotatedData, outWidth, outHeight,
-                        outWidth * 4, FaceDetector.GPUPIXEL_MODE_FMT_VIDEO,
+                        outWidth * 4, frameTimestampMs, FaceDetector.GPUPIXEL_MODE_FMT_VIDEO,
                         FaceDetector.GPUPIXEL_FRAME_TYPE_RGBA);
             }
 
             // If face detected, set landmark coordinates to filters
             if (landmarks != null && landmarks.length > 0) {
+                mConsecutiveMissedFaceFrames = 0;
+                mBeautyFilter.SetProperty("face_landmark", landmarks);
                 mFaceReshapeFilter.SetProperty("face_landmark", landmarks);
                 mLipstickFilter.SetProperty("face_landmark", landmarks);
+            } else if (++mConsecutiveMissedFaceFrames > MAX_CONSECUTIVE_MISSED_FACE_FRAMES) {
+                float[] emptyLandmarks = new float[0];
+                mBeautyFilter.SetProperty("face_landmark", emptyLandmarks);
+                mFaceReshapeFilter.SetProperty("face_landmark", emptyLandmarks);
+                mLipstickFilter.SetProperty("face_landmark", emptyLandmarks);
             }
 
             // Pass rotated RGBA data into GPUPixel processing chain
@@ -557,7 +671,15 @@ public class MainActivity extends AppCompatActivity {
             mFaceDetector.destroy();
             mFaceDetector = null;
         }
-        //
+        if (mMediaPipeSkinSegmenter != null) {
+            mMediaPipeSkinSegmenter.close();
+            mMediaPipeSkinSegmenter = null;
+        }
+        if (mUNetSkinSegmenter != null) {
+            mUNetSkinSegmenter.close();
+            mUNetSkinSegmenter = null;
+        }
+
         // Release GPUPixel resources
         if (mBeautyFilter != null) {
             mBeautyFilter.Destroy();

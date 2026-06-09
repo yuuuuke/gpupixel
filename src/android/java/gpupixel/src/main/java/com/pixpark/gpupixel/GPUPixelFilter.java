@@ -99,6 +99,18 @@ public class GPUPixelFilter extends GPUPixelSource implements GPUPixelSink {
         }
     }
 
+    public final void SetSkinMask(final byte[] mask, final int width, final int height) {
+        if (mNativeClassID != 0) {
+            nativeFilterSetSkinMask(mNativeClassID, mask, width, height);
+        }
+    }
+
+    public final void ClearSkinMask() {
+        if (mNativeClassID != 0) {
+            nativeFilterClearSkinMask(mNativeClassID);
+        }
+    }
+
     @Override
     public long getNativeClassID() {
         return mNativeClassID;
@@ -135,4 +147,6 @@ public class GPUPixelFilter extends GPUPixelSource implements GPUPixelSink {
             long classId, String property, String value);
     private static native void nativeFilterSetPropertyFloatArray(
             long classId, String property, float[] array);
+    private static native void nativeFilterSetSkinMask(long classId, byte[] mask, int width, int height);
+    private static native void nativeFilterClearSkinMask(long classId);
 }

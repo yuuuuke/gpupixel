@@ -4,6 +4,7 @@
 cmake_minimum_required( VERSION 3.10 )
 
 include(CheckCSourceCompiles)
+include(CheckCXXCompilerFlag)
 
 project ( YUV C CXX )	# "C" is required even for C++ projects
 
@@ -107,13 +108,19 @@ if(NOT MSVC)
       ${ly_src_dir}/rotate_neon64.cc
       ${ly_src_dir}/row_neon64.cc
       ${ly_src_dir}/scale_neon64.cc)
-    set_source_files_properties(${ly_neon64_source_files} PROPERTIES COMPILE_FLAGS "-march=armv8.2-a+dotprod+i8mm")
-    list(APPEND ly_lib_parts ${ly_neon64_source_files})
+    check_cxx_compiler_flag("-march=armv8.2-a+dotprod+i8mm" LIBYUV_HAS_ARMV82_DOTPROD_I8MM)
+    if(LIBYUV_HAS_ARMV82_DOTPROD_I8MM)
+      set_source_files_properties(${ly_neon64_source_files} PROPERTIES COMPILE_FLAGS "-march=armv8.2-a+dotprod+i8mm")
+      list(APPEND ly_lib_parts ${ly_neon64_source_files})
+    endif()
 
     # Enable AArch64 SVE kernels.
     set(ly_sve_source_files ${ly_src_dir}/row_sve.cc)
-    set_source_files_properties(${ly_sve_source_files} PROPERTIES COMPILE_FLAGS "-march=armv8.5-a+i8mm+sve2")
-    list(APPEND ly_lib_parts ${ly_sve_source_files})
+    check_cxx_compiler_flag("-march=armv8.5-a+i8mm+sve2" LIBYUV_HAS_ARMV85_SVE2)
+    if(LIBYUV_HAS_ARMV85_SVE2)
+      set_source_files_properties(${ly_sve_source_files} PROPERTIES COMPILE_FLAGS "-march=armv8.5-a+i8mm+sve2")
+      list(APPEND ly_lib_parts ${ly_sve_source_files})
+    endif()
 
     set(OLD_CMAKE_REQUIRED_FLAGS ${CMAKE_REQUIRED_FLAGS})
     set(OLD_CMAKE_TRY_COMPILE_TARGET_TYPE ${CMAKE_TRY_COMPILE_TARGET_TYPE})
@@ -238,4 +245,3 @@ install ( DIRECTORY ${PROJECT_SOURCE_DIR}/include/		DESTINATION include )
 
 # create the .deb and .rpm packages using cpack
 include ( CM_linux_packages.cmake )
-

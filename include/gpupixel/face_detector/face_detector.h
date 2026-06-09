@@ -23,6 +23,7 @@ class GPUPIXEL_API FaceDetector {
                             int width,
                             int height,
                             int stride,
+                            int64_t timestamp_ms,
                             GPUPIXEL_MODE_FMT fmt,
                             GPUPIXEL_FRAME_TYPE type);
 

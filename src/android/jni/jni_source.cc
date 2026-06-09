@@ -3,6 +3,7 @@
 #include <list>
 #include <string>
 
+#include "core/gpupixel_framebuffer.h"
 #include "gpupixel/filter/filter.h"
 #include "gpupixel/sink/sink.h"
 #include "gpupixel/source/source.h"
@@ -261,4 +262,30 @@ Java_com_pixpark_gpupixel_GPUPixelSource_nativeGetRotatedFramebufferHeight(
   return source_ptr && *source_ptr
              ? (*source_ptr)->GetRotatedFramebufferHeight()
              : 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_pixpark_gpupixel_GPUPixelSource_nativeGetFramebufferTexture(
+    JNIEnv* env,
+    jclass clazz,
+    jlong source_id) {
+  auto* source_ptr = reinterpret_cast<std::shared_ptr<Source>*>(source_id);
+  if (!source_ptr || !*source_ptr) {
+    return 0;
+  }
+  auto framebuffer = (*source_ptr)->GetFramebuffer();
+  return framebuffer ? static_cast<jint>(framebuffer->GetTexture()) : 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_pixpark_gpupixel_GPUPixelSource_nativeGetFramebufferId(
+    JNIEnv* env,
+    jclass clazz,
+    jlong source_id) {
+  auto* source_ptr = reinterpret_cast<std::shared_ptr<Source>*>(source_id);
+  if (!source_ptr || !*source_ptr) {
+    return 0;
+  }
+  auto framebuffer = (*source_ptr)->GetFramebuffer();
+  return framebuffer ? static_cast<jint>(framebuffer->GetFramebuffer()) : 0;
 }

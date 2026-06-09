@@ -8,3 +8,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "demo"
 include ':app'
+include ':gpupixel'
+project(':gpupixel').projectDir = new File(settingsDir, '../../src/android/java/gpupixel')

@@ -51,6 +51,7 @@ Java_com_pixpark_gpupixel_FaceDetector_nativeFaceDetectorDetect(
     jint width,
     jint height,
     jint stride,
+    jlong timestampMs,
     jint format,
     jint frameType) {
   // Get Java byte array
@@ -59,7 +60,7 @@ Java_com_pixpark_gpupixel_FaceDetector_nativeFaceDetectorDetect(
   // Call C++ method to detect face landmarks
   std::vector<float> landmarks =
       ((FaceDetector*)classId)
-          ->Detect((const uint8_t*)data, width, height, stride,
+          ->Detect((const uint8_t*)data, width, height, stride, timestampMs,
                    (GPUPIXEL_MODE_FMT)format, (GPUPIXEL_FRAME_TYPE)frameType);
 
   // Release Java byte array

@@ -7,6 +7,7 @@
 
 #include "gpupixel/filter/face_reshape_filter.h"
 #include "core/gpupixel_context.h"
+#include "utils/logging.h"
 namespace gpupixel {
 
 #if defined(GPUPIXEL_GLES_SHADER)
@@ -245,6 +246,7 @@ bool FaceReshapeFilter::Init() {
 }
 
 void FaceReshapeFilter::SetFaceLandmarks(std::vector<float> landmarks) {
+  LOG_INFO("FaceReshapeFilter::SetFaceLandmarks: size=%zu", landmarks.size());
   if (landmarks.size() == 0) {
     has_face_ = false;
     return;
@@ -255,6 +257,9 @@ void FaceReshapeFilter::SetFaceLandmarks(std::vector<float> landmarks) {
 }
 
 bool FaceReshapeFilter::DoRender(bool updateSinks) {
+  GPUPixelContext::GetInstance()->SetActiveGlProgram(filter_program_);
+  LOG_INFO("FaceReshapeFilter::DoRender: thin=%.4f bigEye=%.4f hasFace=%d",
+           thin_face_delta_, big_eye_delta_, has_face_ ? 1 : 0);
   float aspect = (float)framebuffer_->GetWidth() / framebuffer_->GetHeight();
   filter_program_->SetUniformValue("aspectRatio", aspect);
 
@@ -272,11 +277,13 @@ bool FaceReshapeFilter::DoRender(bool updateSinks) {
 
 #pragma mark - face slim
 void FaceReshapeFilter::SetFaceSlimLevel(float level) {
+  LOG_INFO("FaceReshapeFilter::SetFaceSlimLevel: %.4f", level);
   thin_face_delta_ = level;
 }
 
 #pragma mark - eye zoom
 void FaceReshapeFilter::SetEyeZoomLevel(float level) {
+  LOG_INFO("FaceReshapeFilter::SetEyeZoomLevel: %.4f", level);
   big_eye_delta_ = level;
 }
 

@@ -46,12 +46,12 @@ public class FaceDetector {
      * @return Array of facial landmark coordinates, each landmark consists of x,y values
      */
     public float[] detect(final byte[] data, final int width, final int height, final int stide,
-            final int format, final int frameType) {
+            final long timestampMs, final int format, final int frameType) {
         if (mNativeClassID == 0) {
             return new float[0];
         }
         return nativeFaceDetectorDetect(
-                mNativeClassID, data, width, height, stide, format, frameType);
+                mNativeClassID, data, width, height, stide, timestampMs, format, frameType);
     }
 
     /**
@@ -80,5 +80,5 @@ public class FaceDetector {
     private static native long nativeFaceDetectorCreate();
     private static native void nativeFaceDetectorDestroy(long classId);
     private static native float[] nativeFaceDetectorDetect(long classId, byte[] data, int width,
-            int height, int stride, int format, int frameType);
+            int height, int stride, long timestampMs, int format, int frameType);
 }

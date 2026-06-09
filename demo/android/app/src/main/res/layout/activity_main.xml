@@ -36,6 +36,32 @@
         android:text="capture"
         android:layout_marginStart="16dp"
         android:layout_toEndOf="@id/btn_flash"/>
+
+    <RadioGroup
+        android:id="@+id/rg_model_select"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/btn_switch"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <RadioButton
+            android:id="@+id/rb_mediapipe"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="MediaPipe"
+            android:textColor="@color/white" />
+
+        <RadioButton
+            android:id="@+id/rb_unet"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="U-Net"
+            android:textColor="@color/white"
+            android:layout_marginStart="16dp" />
+    </RadioGroup>
     <TextView
         android:id="@+id/mopi"
         android:layout_width="100dp"

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "android/jni/jni_helpers.h"
+#include "gpupixel/filter/beauty_face_filter.h"
 #include "gpupixel/filter/filter.h"
 
 using namespace gpupixel;
@@ -141,4 +142,49 @@ Java_com_pixpark_gpupixel_GPUPixelFilter_nativeFilterSetPropertyFloatArray(
   env->ReleaseStringUTFChars(jProperty, property);
   // Release Java array memory
   env->ReleaseFloatArrayElements(jarray, c_array, JNI_ABORT);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_pixpark_gpupixel_GPUPixelFilter_nativeFilterSetSkinMask(
+    JNIEnv* env,
+    jclass clazz,
+    jlong class_id,
+    jbyteArray jmask,
+    jint width,
+    jint height) {
+  auto* ptr = reinterpret_cast<std::shared_ptr<Filter>*>(class_id);
+  if (!ptr || !*ptr || !jmask || width <= 0 || height <= 0) {
+    return;
+  }
+
+  auto beauty = std::dynamic_pointer_cast<BeautyFaceFilter>(*ptr);
+  if (!beauty) {
+    return;
+  }
+
+  const jsize expected_size = width * height;
+  if (env->GetArrayLength(jmask) < expected_size) {
+    return;
+  }
+
+  jbyte* mask_data = env->GetByteArrayElements(jmask, nullptr);
+  beauty->SetSkinMask(reinterpret_cast<const uint8_t*>(mask_data), width, height);
+  env->ReleaseByteArrayElements(jmask, mask_data, JNI_ABORT);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_pixpark_gpupixel_GPUPixelFilter_nativeFilterClearSkinMask(
+    JNIEnv* env,
+    jclass clazz,
+    jlong class_id) {
+  auto* ptr = reinterpret_cast<std::shared_ptr<Filter>*>(class_id);
+  if (!ptr || !*ptr) {
+    return;
+  }
+
+  auto beauty = std::dynamic_pointer_cast<BeautyFaceFilter>(*ptr);
+  if (!beauty) {
+    return;
+  }
+  beauty->ClearSkinMask();
 }

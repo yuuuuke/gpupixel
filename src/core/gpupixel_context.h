@@ -62,6 +62,10 @@ class GPUPIXEL_API GPUPixelContext {
   FramebufferFactory* framebuffer_factory_;
   GPUPixelGLProgram* current_shader_program_;
   std::shared_ptr<DispatchQueue> task_queue_;
+#if defined(GPUPIXEL_ANDROID)
+  bool context_created_ = false;
+  bool use_external_context_ = false;
+#endif
 
 #if defined(GPUPIXEL_IOS)
   EAGLContext* egl_context_;

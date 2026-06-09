@@ -67,9 +67,15 @@ void SourceImage::Init(int width,
   this->SetFramebuffer(framebuffer_);
   GL_CALL(glBindTexture(GL_TEXTURE_2D, this->GetFramebuffer()->GetTexture()));
 
-  GL_CALL(glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
-                       GL_UNSIGNED_BYTE, pixels));
-  image_bytes_.assign(pixels, pixels + width * height * 4);
+  if (channel_count == 1) {
+    GL_CALL(glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, width, height, 0,
+                         GL_LUMINANCE, GL_UNSIGNED_BYTE, pixels));
+    image_bytes_.assign(pixels, pixels + width * height);
+  } else {
+    GL_CALL(glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
+                         GL_UNSIGNED_BYTE, pixels));
+    image_bytes_.assign(pixels, pixels + width * height * 4);
+  }
 
   GL_CALL(glBindTexture(GL_TEXTURE_2D, 0));
 }

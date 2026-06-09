@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <cstdint>
+#include <vector>
 #include "gpupixel/filter/beauty_face_filter.h"
 #include "gpupixel/filter/beauty_face_unit_filter.h"
 #include "gpupixel/filter/box_blur_filter.h"
@@ -26,6 +28,9 @@ class GPUPIXEL_API BeautyFaceFilter : public FilterGroup {
   void SetSharpen(float sharpen);
   void SetBlurAlpha(float blurAlpha);
   void SetWhite(float white);
+  void SetFaceLandmarks(std::vector<float> landmarks);
+  void SetSkinMask(const uint8_t* mask, int width, int height);
+  void ClearSkinMask();
   void SetRadius(float sigma);
 
   virtual void SetInputFramebuffer(

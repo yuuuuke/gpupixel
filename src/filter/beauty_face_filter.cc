@@ -29,12 +29,21 @@ bool BeautyFaceFilter::Init() {
   }
 
   box_blur_filter_ = BoxBlurFilter::Create();
+  if (!box_blur_filter_) {
+    return false;
+  }
   AddFilter(box_blur_filter_);
 
   box_high_pass_filter_ = BoxHighPassFilter::Create();
+  if (!box_high_pass_filter_) {
+    return false;
+  }
   AddFilter(box_high_pass_filter_);
 
   beauty_face_filter_ = BeautyFaceUnitFilter::Create();
+  if (!beauty_face_filter_) {
+    return false;
+  }
   AddFilter(beauty_face_filter_);
 
   box_blur_filter_->AddSink(beauty_face_filter_, 1);
@@ -52,6 +61,11 @@ bool BeautyFaceFilter::Init() {
   RegisterProperty("skin_smoothing", 0,
                    "The smoothing of filter with range between -1 and 1.",
                    [this](float& val) { SetBlurAlpha(val); });
+
+  std::vector<float> defaut;
+  RegisterProperty("face_landmark", defaut,
+                   "The detected face landmarks normalized to [0, 1].",
+                   [this](std::vector<float> val) { SetFaceLandmarks(val); });
   return true;
 }
 
@@ -78,6 +92,18 @@ void BeautyFaceFilter::SetBlurAlpha(float blurAlpha) {
 
 void BeautyFaceFilter::SetWhite(float white) {
   beauty_face_filter_->SetWhite(white);
+}
+
+void BeautyFaceFilter::SetFaceLandmarks(std::vector<float> landmarks) {
+  beauty_face_filter_->SetFaceLandmarks(std::move(landmarks));
+}
+
+void BeautyFaceFilter::SetSkinMask(const uint8_t* mask, int width, int height) {
+  beauty_face_filter_->SetSkinMask(mask, width, height);
+}
+
+void BeautyFaceFilter::ClearSkinMask() {
+  beauty_face_filter_->ClearSkinMask();
 }
 
 void BeautyFaceFilter::SetRadius(float radius) {

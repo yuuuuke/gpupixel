@@ -92,6 +92,16 @@ public class GPUPixelSource {
         return 0;
     }
 
+    public int GetFramebufferTexture() {
+        if (mNativeClassID != 0) return nativeGetFramebufferTexture(mNativeClassID);
+        return 0;
+    }
+
+    public int GetFramebufferId() {
+        if (mNativeClassID != 0) return nativeGetFramebufferId(mNativeClassID);
+        return 0;
+    }
+
     /**
      * Gets the native class ID for JNI operations
      * @return The native class ID
@@ -125,4 +135,6 @@ public class GPUPixelSource {
     private static native void nativeSetFramebufferScale(long sourceId, float scale);
     private static native int nativeGetRotatedFramebufferWidth(long sourceId);
     private static native int nativeGetRotatedFramebufferHeight(long sourceId);
+    private static native int nativeGetFramebufferTexture(long sourceId);
+    private static native int nativeGetFramebufferId(long sourceId);
 }

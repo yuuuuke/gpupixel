@@ -31,11 +31,21 @@ public class GPUPixel {
     private static final String TAG = "GPUPixel";
 
     static {
-        System.loadLibrary("gpupixel");
-        System.loadLibrary("mars-face-kit");
+        GPUPixelNativeLoader.ensureLoaded();
     }
 
     private GPUPixel() {}
+
+    /**
+     * Sets the resource path for GPUPixel to locate lookup textures and models.
+     * Call this before creating any filters if you have already extracted
+     * the required assets to a known directory.
+     * @param path Directory containing lookup textures and model files
+     */
+    public static void SetResourcePath(String path) {
+        nativeSetResourcePath(path);
+        Log.i(TAG, "SetResourcePath: " + path);
+    }
 
     /**
      * Initializes the GPUPixel library
