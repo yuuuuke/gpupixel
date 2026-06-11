@@ -17,7 +17,7 @@
 
 本项目源自 [pixpark/gpupixel](https://github.com/pixpark/gpupixel) —— 一个高性能、跨平台的图像视频滤镜库，支持 OpenGL/ES 硬件加速，提供美颜滤镜，兼容 iOS、Android、Mac、Windows、Linux。
 
-在此基础之上，本项目新增了 **皮肤分割模型** 用于驱动美颜滤镜的皮肤遮罩（Skin Mask），实现面部皮肤的精准检测与美颜处理。
+在此基础之上，本项目新增了 **皮肤分割模型** 用于驱动美颜滤镜的皮肤遮罩（Skin Mask），实现皮肤美白的精准检测与美颜处理。
 
 ---
 
