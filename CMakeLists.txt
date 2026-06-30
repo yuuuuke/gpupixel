@@ -21,11 +21,6 @@ endif()
 
 option(GPUPIXEL_BUILD_DESKTOP_DEMO "Build desktop demo" OFF)
 
-# face detection option
-option(GPUPIXEL_ENABLE_FACE_DETECTOR "Enable face detection functionality" ON)
-if(GPUPIXEL_ENABLE_FACE_DETECTOR)
-  add_compile_definitions(GPUPIXEL_ENABLE_FACE_DETECTOR)
-endif()
 
 option(GPUPIXEL_EXTERNAL_CODE "Build with external code" OFF)
 
@@ -79,8 +74,7 @@ message(STATUS "GPUPIXEL_BUILD_SHARED_LIBS: ${GPUPIXEL_BUILD_SHARED_LIBS}")
 if(APPLE)
   message(STATUS "GPUPIXEL_AAPL_FMWK: ${GPUPIXEL_AAPL_FMWK}")
 endif()
-message(
-  STATUS "GPUPIXEL_ENABLE_FACE_DETECTOR: ${GPUPIXEL_ENABLE_FACE_DETECTOR}")
+# (face detection option removed - see git history)
 message(STATUS "GPUPIXEL_BUILD_DESKTOP_DEMO: ${GPUPIXEL_BUILD_DESKTOP_DEMO}")
 
 # ---- System information ----

@@ -6,7 +6,6 @@
 
 #include "core/gpupixel_framebuffer.h"
 #include "gpupixel/filter/beauty_face_filter.h"
-#include "gpupixel/filter/face_reshape_filter.h"
 #include "gpupixel/source/source_texture.h"
 
 #define LOG_TAG "GPUPixel-TexProc"
@@ -17,27 +16,20 @@ using namespace gpupixel;
 namespace {
 struct TextureProcessor {
   std::shared_ptr<SourceTexture> source;
-  std::shared_ptr<FaceReshapeFilter> reshape;
   std::shared_ptr<BeautyFaceFilter> beauty;
-  bool has_face = false;
   float smooth_level = 0.0f;
   float whiten_level = 0.0f;
-  float face_slim_level = 0.0f;
-  float eye_zoom_level = 0.0f;
 
   bool Init() {
     source = SourceTexture::Create();
-    reshape = FaceReshapeFilter::Create();
     beauty = BeautyFaceFilter::Create();
-    LOGI("Init: source=%p reshape=%p beauty=%p", source.get(), reshape.get(),
-         beauty.get());
-    if (!source || !reshape || !beauty) {
+    LOGI("Init: source=%p beauty=%p", source.get(), beauty.get());
+    if (!source || !beauty) {
       LOGI("Init FAILED: a filter creation returned null");
       return false;
     }
-    source->AddSink(reshape);
     source->AddSink(beauty);
-    LOGI("Init OK: pipelines SourceTexture->FaceReshape and SourceTexture->BeautyFace ready");
+    LOGI("Init OK: pipeline SourceTexture->BeautyFace ready");
     return true;
   }
 
@@ -63,33 +55,6 @@ struct TextureProcessor {
     }
   }
 
-  void SetFaceSlimLevel(float level) {
-    face_slim_level = level;
-    LOGI("SetFaceSlimLevel: %.4f", level);
-    if (reshape) {
-      reshape->SetFaceSlimLevel(level);
-    }
-  }
-
-  void SetEyeZoomLevel(float level) {
-    eye_zoom_level = level;
-    LOGI("SetEyeZoomLevel: %.4f", level);
-    if (reshape) {
-      reshape->SetEyeZoomLevel(level);
-    }
-  }
-
-  void SetFaceLandmarks(const std::vector<float>& landmarks) {
-    LOGI("SetFaceLandmarks: count=%zu", landmarks.size());
-    has_face = !landmarks.empty();
-    if (reshape) {
-      reshape->SetFaceLandmarks(landmarks);
-    }
-    if (beauty) {
-      beauty->SetFaceLandmarks(landmarks);
-    }
-  }
-
   void ProcessTexture(int texture_id,
                       int width,
                       int height,
@@ -103,7 +68,6 @@ struct TextureProcessor {
   }
 
   int GetOutputTexture() const {
-    bool need_reshape = has_face && (face_slim_level > 0.0001f || eye_zoom_level > 0.0001f);
     bool need_beauty = smooth_level > 0.0001f || whiten_level > 0.0001f;
 
     std::shared_ptr<GPUPixelFramebuffer> framebuffer;
@@ -111,9 +75,6 @@ struct TextureProcessor {
     if (need_beauty) {
       stage = "beauty";
       framebuffer = beauty ? beauty->GetFramebuffer() : nullptr;
-    } else if (need_reshape) {
-      stage = "reshape";
-      framebuffer = reshape ? reshape->GetFramebuffer() : nullptr;
     } else {
       stage = "source";
       framebuffer = source ? source->GetFramebuffer() : nullptr;
@@ -189,54 +150,7 @@ Java_com_pixpark_gpupixel_GPUPixelTextureProcessor_nativeSetWhitenLevel(
   }
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_pixpark_gpupixel_GPUPixelTextureProcessor_nativeSetFaceSlimLevel(
-    JNIEnv* env,
-    jclass clazz,
-    jlong native_obj,
-    jfloat level) {
-  auto* processor = reinterpret_cast<TextureProcessor*>(native_obj);
-  if (processor != nullptr) {
-    processor->SetFaceSlimLevel(level);
-  }
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_com_pixpark_gpupixel_GPUPixelTextureProcessor_nativeSetEyeZoomLevel(
-    JNIEnv* env,
-    jclass clazz,
-    jlong native_obj,
-    jfloat level) {
-  auto* processor = reinterpret_cast<TextureProcessor*>(native_obj);
-  if (processor != nullptr) {
-    processor->SetEyeZoomLevel(level);
-  }
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_com_pixpark_gpupixel_GPUPixelTextureProcessor_nativeSetFaceLandmarks(
-    JNIEnv* env,
-    jclass clazz,
-    jlong native_obj,
-    jfloatArray landmarks) {
-  auto* processor = reinterpret_cast<TextureProcessor*>(native_obj);
-  if (processor == nullptr || landmarks == nullptr) {
-    return;
-  }
-
-  jsize length = env->GetArrayLength(landmarks);
-  jfloat* values = env->GetFloatArrayElements(landmarks, nullptr);
-  if (values == nullptr) {
-    return;
-  }
-
-  std::vector<float> points(static_cast<size_t>(length));
-  for (jsize i = 0; i < length; ++i) {
-    points[static_cast<size_t>(i)] = values[i];
-  }
-  env->ReleaseFloatArrayElements(landmarks, values, JNI_ABORT);
-  processor->SetFaceLandmarks(points);
-}
+// (nativeSetFaceSlimLevel, nativeSetEyeZoomLevel, nativeSetFaceLandmarks removed)
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_pixpark_gpupixel_GPUPixelTextureProcessor_nativeProcessTexture(

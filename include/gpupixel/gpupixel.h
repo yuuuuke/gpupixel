@@ -24,8 +24,7 @@
 #if defined(GPUPIXEL_MAC) || defined(GPUPIXEL_IOS)
 #include "gpupixel/sink/sink_view.h"
 #endif
-// face detect
-#include "gpupixel/face_detector/face_detector.h"
+// face detect (removed - mars-face-kit no longer used)
 
 // base filters
 #include "gpupixel/filter/filter.h"
@@ -33,10 +32,7 @@
 
 // face filters
 #include "gpupixel/filter/beauty_face_filter.h"
-#include "gpupixel/filter/blusher_filter.h"
-#include "gpupixel/filter/face_makeup_filter.h"
-#include "gpupixel/filter/face_reshape_filter.h"
-#include "gpupixel/filter/lipstick_filter.h"
+// (blusher, face_makeup, face_reshape, lipstick filters removed)
 
 // general filters
 #include "gpupixel/filter/bilateral_filter.h"

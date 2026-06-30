@@ -1,11 +1,10 @@
 package com.pixpark.GPUPixelApp;
 
-import android.content.Context;
-import android.content.res.AssetManager;
 import android.util.Log;
 
 import org.tensorflow.lite.Interpreter;
 
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -72,13 +71,13 @@ public class MediaPipeSkinSegmenter {
     // Constructor — load model & create Interpreter
     // =================================================================
 
-    public MediaPipeSkinSegmenter(Context context, Listener listener) {
+    public MediaPipeSkinSegmenter(String modelPath, Listener listener) {
         mListener = listener;
 
         try {
-            mModelBuffer = loadModelFile(context);
+            mModelBuffer = loadModelFile(modelPath);
         } catch (IOException e) {
-            notifyError("Failed to read model asset: " + MODEL_ASSET, e);
+            notifyError("Failed to read model file: " + modelPath, e);
             return;
         }
 
@@ -145,12 +144,12 @@ public class MediaPipeSkinSegmenter {
                     options.setNumThreads(1);
                     org.tensorflow.lite.gpu.GpuDelegate.Options gpuOptions = 
                             new org.tensorflow.lite.gpu.GpuDelegate.Options();
-                    gpuOptions.setPrecisionLossAllowed(true);
-                    gpuOptions.setInferencePreference(
-                            org.tensorflow.lite.gpu.GpuDelegate.Options.INFERENCE_PREFERENCE_SUSTAINED_SPEED);
-                    org.tensorflow.lite.gpu.GpuDelegate gpuDelegate = 
-                            new org.tensorflow.lite.gpu.GpuDelegate(gpuOptions);
-                    options.addDelegate(gpuDelegate);
+//                    gpuOptions.setPrecisionLossAllowed(true);
+//                    gpuOptions.setInferencePreference(
+//                            org.tensorflow.lite.gpu.GpuDelegate.Options.INFERENCE_PREFERENCE_SUSTAINED_SPEED);
+//                    org.tensorflow.lite.gpu.GpuDelegate gpuDelegate =
+//                            new org.tensorflow.lite.gpu.GpuDelegate(gpuOptions);
+//                    options.addDelegate(gpuDelegate);
                     mInterpreter = new Interpreter(mModelBuffer, options);
                     Log.i(TAG, "Interpreter created successfully with GPU delegate on thread: " + Thread.currentThread().getName());
                 } catch (Throwable t1) {
@@ -299,9 +298,8 @@ public class MediaPipeSkinSegmenter {
     // Model loading
     // =================================================================
 
-    private ByteBuffer loadModelFile(Context context) throws IOException {
-        AssetManager am = context.getAssets();
-        InputStream is = am.open(MODEL_ASSET);
+    private ByteBuffer loadModelFile(String modelPath) throws IOException {
+        InputStream is = new FileInputStream(modelPath);
         byte[] fileBytes = new byte[is.available()];
         int total = 0;
         while (total < fileBytes.length) {

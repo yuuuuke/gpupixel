@@ -126,6 +126,9 @@ public class GPUPixel {
                 } else if (assetPath.toLowerCase().endsWith(".mars_model")) {
                     // .mars_model files to models directory
                     targetPath = exPath + "/gpupixel/models/" + new File(assetPath).getName();
+                } else if (assetPath.toLowerCase().endsWith(".tflite")) {
+                    // .tflite model files to models directory
+                    targetPath = exPath + "/gpupixel/models/" + new File(assetPath).getName();
                 } else {
                     // Other files not processed
                     return;

@@ -39,7 +39,6 @@ if(APPLE)
             dl
             glad::glad
             glfw::glfw
-            marsface::marsface
             gpupixel::gpupixel
             ghc::filesystem)
 elseif(WIN32)
@@ -56,7 +55,7 @@ elseif(WIN32)
     set_target_properties(
       ${GPL_APP_NAME}
       PROPERTIES LINK_FLAGS
-                 "/DELAYLOAD:gpupixel.dll /DELAYLOAD:mars-face-kit.dll")
+                 "/DELAYLOAD:gpupixel.dll")
   endif()
 
 else()

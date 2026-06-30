@@ -34,22 +34,12 @@ using namespace gpupixel;
 
 // Filters
 std::shared_ptr<BeautyFaceFilter> beauty_filter_;
-std::shared_ptr<FaceReshapeFilter> reshape_filter_;
-std::shared_ptr<gpupixel::LipstickFilter> lipstick_filter_;
-std::shared_ptr<gpupixel::BlusherFilter> blusher_filter_;
 std::shared_ptr<SourceImage> source_image_;
 std::shared_ptr<SinkRawData> sink_raw_data_;
-#ifdef GPUPIXEL_ENABLE_FACE_DETECTOR
-std::shared_ptr<FaceDetector> face_detector_;
-#endif
 
 // Filter parameters
 float beauty_strength_ = 0.0f;
 float whitening_strength_ = 0.0f;
-float face_slim_strength_ = 0.0f;
-float eye_enlarge_strength_ = 0.0f;
-float lipstick_strength_ = 0.0f;
-float blusher_strength_ = 0.0f;
 
 // GLFW window handle
 GLFWwindow* main_window_ = nullptr;
@@ -206,25 +196,14 @@ void SetupFilterPipeline() {
   GPUPixel::SetResourcePath(resource_path.string());
 
   // Create filters
-  lipstick_filter_ = LipstickFilter::Create();
-  blusher_filter_ = BlusherFilter::Create();
-  reshape_filter_ = FaceReshapeFilter::Create();
   beauty_filter_ = BeautyFaceFilter::Create();
-
-#ifdef GPUPIXEL_ENABLE_FACE_DETECTOR
-  face_detector_ = FaceDetector::Create();
-#endif
 
   // Create source image and sink raw data
   source_image_ = SourceImage::Create(GetExecutablePath() + "/demo.png");
   sink_raw_data_ = SinkRawData::Create();
 
   // Build filter pipeline
-  source_image_->AddSink(lipstick_filter_)
-      ->AddSink(blusher_filter_)
-      ->AddSink(reshape_filter_)
-      ->AddSink(beauty_filter_)
-      ->AddSink(sink_raw_data_);
+  source_image_->AddSink(beauty_filter_)->AddSink(sink_raw_data_);
 }
 
 // Update filter parameters from ImGui controls
@@ -240,23 +219,6 @@ void UpdateFilterParametersFromUI() {
     beauty_filter_->SetWhite(whitening_strength_ / 20.0f);
   }
 
-  if (ImGui::SliderFloat("Face Slimming", &face_slim_strength_, 0.0f, 10.0f)) {
-    reshape_filter_->SetFaceSlimLevel(face_slim_strength_ / 200.0f);
-  }
-
-  if (ImGui::SliderFloat("Eye Enlarging", &eye_enlarge_strength_, 0.0f,
-                         10.0f)) {
-    reshape_filter_->SetEyeZoomLevel(eye_enlarge_strength_ / 100.0f);
-  }
-
-  if (ImGui::SliderFloat("Lipstick", &lipstick_strength_, 0.0f, 10.0f)) {
-    lipstick_filter_->SetBlendLevel(lipstick_strength_ / 10.0f);
-  }
-
-  if (ImGui::SliderFloat("Blusher", &blusher_strength_, 0.0f, 10.0f)) {
-    blusher_filter_->SetBlendLevel(blusher_strength_ / 10.0f);
-  }
-
   ImGui::End();
 }
 
@@ -264,14 +226,6 @@ void UpdateFilterParametersFromUI() {
 void UpdateFilterParameters() {
   beauty_filter_->SetBlurAlpha(beauty_strength_ / 10.0f);
   beauty_filter_->SetWhite(whitening_strength_ / 20.0f);
-
-  // Face reshape filter controls
-  reshape_filter_->SetFaceSlimLevel(face_slim_strength_ / 200.0f);
-  reshape_filter_->SetEyeZoomLevel(eye_enlarge_strength_ / 100.0f);
-
-  // Lipstick and blusher filter controls
-  lipstick_filter_->SetBlendLevel(lipstick_strength_ / 10.0f);
-  blusher_filter_->SetBlendLevel(blusher_strength_ / 10.0f);
 }
 
 // Render RGBA data to screen
@@ -463,23 +417,6 @@ void RenderFrame() {
   UpdateFilterParametersFromUI();
 
   int width = source_image_->GetWidth();
-  int height = source_image_->GetHeight();
-  const unsigned char* buffer = source_image_->GetRgbaImageBuffer();
-
-#ifdef GPUPIXEL_ENABLE_FACE_DETECTOR
-  // Detect facial landmarks
-  std::vector<float> landmarks = face_detector_->Detect(
-      buffer, width, height, width * 4, GPUPIXEL_MODE_FMT_PICTURE,
-      GPUPIXEL_FRAME_TYPE_RGBA);
-
-  if (!landmarks.empty()) {
-    lipstick_filter_->SetFaceLandmarks(landmarks);
-    blusher_filter_->SetFaceLandmarks(landmarks);
-    reshape_filter_->SetFaceLandmarks(landmarks);
-  }
-#endif
-
-  // Process image
   source_image_->Render();
 
   // Get processed RGBA data

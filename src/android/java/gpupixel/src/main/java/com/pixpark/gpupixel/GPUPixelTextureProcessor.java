@@ -39,23 +39,7 @@ public class GPUPixelTextureProcessor {
         }
     }
 
-    public void SetFaceSlimLevel(float level) {
-        if (mNativeClassID != 0) {
-            nativeSetFaceSlimLevel(mNativeClassID, level);
-        }
-    }
-
-    public void SetEyeZoomLevel(float level) {
-        if (mNativeClassID != 0) {
-            nativeSetEyeZoomLevel(mNativeClassID, level);
-        }
-    }
-
-    public void SetFaceLandmarks(float[] landmarks) {
-        if (mNativeClassID != 0) {
-            nativeSetFaceLandmarks(mNativeClassID, landmarks);
-        }
-    }
+    // (SetFaceSlimLevel, SetEyeZoomLevel, SetFaceLandmarks removed)
 
     public void ProcessTexture(int textureId, int width, int height, int textureTarget) {
         if (mNativeClassID != 0) {
@@ -96,9 +80,7 @@ public class GPUPixelTextureProcessor {
     private static native void nativeSetRotation(long nativeObj, int rotation);
     private static native void nativeSetSmoothLevel(long nativeObj, float level);
     private static native void nativeSetWhitenLevel(long nativeObj, float level);
-    private static native void nativeSetFaceSlimLevel(long nativeObj, float level);
-    private static native void nativeSetEyeZoomLevel(long nativeObj, float level);
-    private static native void nativeSetFaceLandmarks(long nativeObj, float[] landmarks);
+    // (nativeSetFaceSlimLevel, nativeSetEyeZoomLevel, nativeSetFaceLandmarks removed)
     private static native void nativeProcessTexture(
             long nativeObj, int textureId, int width, int height, int textureTarget);
     private static native int nativeGetOutputTexture(long nativeObj);

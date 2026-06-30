@@ -10,7 +10,7 @@ final class GPUPixelNativeLoader {
             return;
         }
         System.loadLibrary("gpupixel");
-        System.loadLibrary("mars-face-kit");
+        // System.loadLibrary("mars-face-kit") removed
         loaded = true;
     }
 }

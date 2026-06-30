@@ -18,42 +18,24 @@ For more complex effects, you can create multiple filters and chain them togethe
    target_raw_output_ = SinkRawData::Create();
    
    // Create filters
-   lipstick_filter_ = LipstickFilter::Create();
-   blusher_filter_ = BlusherFilter::Create();
-   face_reshape_filter_ = FaceReshapeFilter::Create();
    beauty_face_filter_ = BeautyFaceFilter::Create();
    
-   // Create face detector (requires GPUPIXEL_ENABLE_FACE_DETECTOR)
-   face_detector_ = FaceDetector::Create();
-   
    // Link the filter chain
-   gpuPixelRawInput->AddSink(lipstick_filter_)
-                  ->AddSink(blusher_filter_)
-                  ->AddSink(face_reshape_filter_)
-                  ->AddSink(beauty_face_filter_)
+   gpuPixelRawInput->AddSink(beauty_face_filter_)
                   ->AddSink(target_raw_output_);
 ```
 
-Before processing each frame, run face detection and pass the landmarks to filters that need facial features:
+Before processing each frame, pass facial landmarks to the beauty filter if you have an external face detector (106-point format):
 
 ```cpp
-   // Get current frame image data (width, height, stride, etc.)
-   const uint8_t* buffer = ...;  // e.g. from camera or other input
-   int width = ..., height = ..., stride = ...;
-
-   std::vector<float> landmarks = face_detector_->Detect(
-       buffer, width, height, stride,
-       GPUPIXEL_MODE_FMT_PICTURE, GPUPIXEL_FRAME_TYPE_RGBA);
+   // Obtain landmarks from an external face detector (106 points, normalized 0-1)
+   std::vector<float> landmarks = ...;  // 212 floats (x0,y0,x1,y1,...,x105,y105)
 
    if (!landmarks.empty()) {
-      lipstick_filter_->SetFaceLandmarks(landmarks);
-      blusher_filter_->SetFaceLandmarks(landmarks);
-      face_reshape_filter_->SetFaceLandmarks(landmarks);
+      beauty_face_filter_->SetFaceLandmarks(landmarks);
    }
 
-   // Then run the filter pipeline: with SourceRawData call ProcessData to feed
-   // the frame and trigger rendering; with SourceImage use GetRgbaImageBuffer()
-   // then source->Render()
+   // Then run the filter pipeline
    gpuPixelRawInput->ProcessData(buffer, width, height, stride,
                                 GPUPIXEL_FRAME_TYPE_RGBA);
 ```
@@ -72,22 +54,6 @@ beauty_face_filter_->SetBlurAlpha(value/10);
 beauty_face_filter_->SetWhite(value/20);
 ```
 
-### Face Reshape Filter
+### Beauty Face Filter (only)
 
-```cpp
-// Set face slimming level (0.0-1.0)
-face_reshape_filter_->SetFaceSlimLevel(value/100);
-
-// Set eye enlargement level (0.0-1.0)
-face_reshape_filter_->SetEyeZoomLevel(value/50);
-```
-
-### Makeup Filters
-
-```cpp
-// Set lipstick intensity (0.0-1.0)
-lipstick_filter_->SetBlendLevel(value/10);
-
-// Set blusher intensity (0.0-1.0)
-blusher_filter_->SetBlendLevel(value/10);
-```
+The `BeautyFaceFilter` provides face-aware smoothing and whitening. It requires facial landmarks from an external detector to work optimally. If landmarks are not set, it will fall back to a skin-color heuristic or use an external skin mask if provided via `SetSkinMask()`.

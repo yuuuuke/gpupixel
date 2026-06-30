@@ -18,7 +18,6 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.pixpark.GPUPixelApp.databinding.ActivityMainBinding;
-import com.pixpark.gpupixel.FaceDetector;
 import com.pixpark.gpupixel.GPUPixel;
 import com.pixpark.gpupixel.GPUPixelFilter;
 import com.pixpark.gpupixel.GPUPixelSinkRawData;
@@ -37,7 +36,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
-    private static final int MAX_CONSECUTIVE_MISSED_FACE_FRAMES = 2;
     private static final int CAMERA_PERMISSION_REQUEST_CODE = 200;
     private static final String TAG = "GPUPixelDemo";
     private static final float MAX_WHITENESS = 0.67f;
@@ -49,22 +47,15 @@ public class MainActivity extends AppCompatActivity {
     Camera2Helper mCamera2Helper;
     private GPUPixelSourceRawData mSourceRawData;
     private GPUPixelFilter mBeautyFilter;
-    private GPUPixelFilter mFaceReshapeFilter;
-    private GPUPixelFilter mLipstickFilter;
-    private volatile FaceDetector mFaceDetector;
     private volatile MediaPipeSkinSegmenter mMediaPipeSkinSegmenter;
     private volatile UNetSkinSegmenter mUNetSkinSegmenter;
     private volatile int mCurrentModel = MODEL_MEDIAPIPE;
     private GPUPixelSinkSurface mSinkSurface;
     private GPUPixelSinkRawData mCaptureSinkRawData;
-    private int mConsecutiveMissedFaceFrames = 0;
     private volatile long mLatestSkinMaskTimestampMs = -1L;
 
     private SeekBar mSmoothSeekbar;
     private SeekBar mWhitenessSeekbar;
-    private SeekBar mThinFaceSeekbar;
-    private SeekBar mBigeyeSeekbar;
-    private SeekBar lipstickSeekbar;
     private TextureView mTextureView;
 
     private volatile boolean mCaptureRequested = false;
@@ -88,16 +79,16 @@ public class MainActivity extends AppCompatActivity {
 
         // Initialize GPUPixel
         GPUPixel.Init(this);
+
+        // Get model file paths (copied by GPUPixel.Init() from assets)
+        String modelDir = getExternalFilesDir(null).getAbsolutePath() + "/gpupixel/models";
+        String unetModelPath = modelDir + "/unet_skin_128x128_fp16.tflite";  // Use FP16 model
+        String mediapipeModelPath = modelDir + "/mediapipe_selfie.tflite";
+
         mCaptureExecutor = Executors.newSingleThreadExecutor();
 
-        // Asynchronously initialize face detector to avoid blocking main thread in setupCamera()
         mCaptureExecutor.execute(() -> {
-            long fdStart = System.currentTimeMillis();
-            mFaceDetector = FaceDetector.Create();
-            Log.i(TAG, "FaceDetector init time: " + (System.currentTimeMillis() - fdStart));
-        });
-        mCaptureExecutor.execute(() -> {
-            mMediaPipeSkinSegmenter = new MediaPipeSkinSegmenter(getApplicationContext(),
+            mMediaPipeSkinSegmenter = new MediaPipeSkinSegmenter(mediapipeModelPath,
                     new MediaPipeSkinSegmenter.Listener() {
                         @Override
                         public void onSkinMaskReady(byte[] mask, int width, int height, long timestampMs) {
@@ -128,7 +119,7 @@ public class MainActivity extends AppCompatActivity {
                     });
         });
         mCaptureExecutor.execute(() -> {
-            mUNetSkinSegmenter = new UNetSkinSegmenter(getApplicationContext(),
+            mUNetSkinSegmenter = new UNetSkinSegmenter(unetModelPath,
                     new UNetSkinSegmenter.Listener() {
                         @Override
                         public void onSkinMaskReady(byte[] mask, int width, int height, long timestampMs) {
@@ -298,58 +289,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        mThinFaceSeekbar = binding.thinfaceSeekbar;
-        mThinFaceSeekbar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (mFaceReshapeFilter != null) {
-                    mFaceReshapeFilter.SetProperty("thin_face", progress / 160.0f);
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
-        });
-        mBigeyeSeekbar = binding.bigeyeSeekbar;
-        mBigeyeSeekbar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (mFaceReshapeFilter != null) {
-                    mFaceReshapeFilter.SetProperty("big_eye", progress / 40.0f);
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
-        });
-        lipstickSeekbar = binding.lipstickSeekbar;
-        lipstickSeekbar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (mLipstickFilter != null) {
-                    mLipstickFilter.SetProperty("blend_level", progress / 10.0f);
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
-        });
-
         binding.rgModelSelect.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == R.id.rb_mediapipe) {
                 mCurrentModel = MODEL_MEDIAPIPE;
@@ -389,10 +328,8 @@ public class MainActivity extends AppCompatActivity {
         // SourceRawData is used to receive raw RGBA data
         mSourceRawData = GPUPixelSourceRawData.Create();
 
-        // Create filters: lipstick filter -> beauty filter -> face reshaping filter
-        mLipstickFilter = GPUPixelFilter.Create(GPUPixelFilter.LIPSTICK_FILTER);
+        // Create filters: beauty filter
         mBeautyFilter = GPUPixelFilter.Create(GPUPixelFilter.BEAUTY_FACE_FILTER);
-        mFaceReshapeFilter = GPUPixelFilter.Create(GPUPixelFilter.FACE_RESHAPE_FILTER);
 
         // Create output - use SinkSurface for direct rendering
         // Note: must be created before setting camera callback
@@ -445,7 +382,6 @@ public class MainActivity extends AppCompatActivity {
             int outHeight = (rotation == 90 || rotation == 270) ? width : height;
 
             // Perform skin segmentation - skip if detector not ready
-            float[] landmarks = null;
             long frameTimestampMs = System.nanoTime() / 1_000_000L;
             if (mCurrentModel == MODEL_MEDIAPIPE) {
                 if (mMediaPipeSkinSegmenter != null && mMediaPipeSkinSegmenter.isReady()) {
@@ -458,27 +394,11 @@ public class MainActivity extends AppCompatActivity {
                             frameTimestampMs);
                 }
             }
-            if (mFaceDetector != null) {
-                landmarks = mFaceDetector.detect(rotatedData, outWidth, outHeight,
-                        outWidth * 4, frameTimestampMs, FaceDetector.GPUPIXEL_MODE_FMT_VIDEO,
-                        FaceDetector.GPUPIXEL_FRAME_TYPE_RGBA);
-            }
 
-            // If face detected, set landmark coordinates to filters
-            if (landmarks != null && landmarks.length > 0) {
-                mConsecutiveMissedFaceFrames = 0;
-                mBeautyFilter.SetProperty("face_landmark", landmarks);
-                mFaceReshapeFilter.SetProperty("face_landmark", landmarks);
-                mLipstickFilter.SetProperty("face_landmark", landmarks);
-            } else if (++mConsecutiveMissedFaceFrames > MAX_CONSECUTIVE_MISSED_FACE_FRAMES) {
-                float[] emptyLandmarks = new float[0];
-                mBeautyFilter.SetProperty("face_landmark", emptyLandmarks);
-                mFaceReshapeFilter.SetProperty("face_landmark", emptyLandmarks);
-                mLipstickFilter.SetProperty("face_landmark", emptyLandmarks);
-            }
+            // Face detection removed (mars-face-kit no longer used)
 
             // Pass rotated RGBA data into GPUPixel processing chain
-            // Processing flow: Source -> lipstick filter -> beauty filter -> face reshaping filter -> SinkSurface
+            // Processing flow: Source -> beauty filter -> SinkSurface
             // SinkSurface will render directly in C layer EGL environment to TextureView, no Java layer intervention needed
             mSourceRawData.ProcessData(
                     rotatedData,
@@ -511,14 +431,12 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Connect processing chain: data source -> filter1 -> filter2 -> filter3 -> output
-        // Data flow: SourceRawData -> LipstickFilter -> BeautyFilter -> FaceReshapeFilter -> SinkSurface
-        mSourceRawData.AddSink(mLipstickFilter);
-        mLipstickFilter.AddSink(mBeautyFilter);
-        mBeautyFilter.AddSink(mFaceReshapeFilter);
-        mFaceReshapeFilter.AddSink(mSinkSurface);
+        // Connect processing chain: data source -> filter -> output
+        // Data flow: SourceRawData -> BeautyFilter -> SinkSurface
+        mSourceRawData.AddSink(mBeautyFilter);
+        mBeautyFilter.AddSink(mSinkSurface);
         if (mCaptureSinkRawData != null) {
-            mFaceReshapeFilter.AddSink(mCaptureSinkRawData);
+            mBeautyFilter.AddSink(mCaptureSinkRawData);
         }
 
         // Start camera, begin capturing images
@@ -666,11 +584,7 @@ public class MainActivity extends AppCompatActivity {
             mCamera2Helper = null;
         }
 
-        // Release face detector
-        if (mFaceDetector != null) {
-            mFaceDetector.destroy();
-            mFaceDetector = null;
-        }
+        // Face detector release removed (mars-face-kit no longer used)
         if (mMediaPipeSkinSegmenter != null) {
             mMediaPipeSkinSegmenter.close();
             mMediaPipeSkinSegmenter = null;
@@ -684,16 +598,6 @@ public class MainActivity extends AppCompatActivity {
         if (mBeautyFilter != null) {
             mBeautyFilter.Destroy();
             mBeautyFilter = null;
-        }
-        if (mFaceReshapeFilter != null) {
-            mFaceReshapeFilter.Destroy();
-            mFaceReshapeFilter = null;
-        }
-
-        // Release GPUPixel resources
-        if (mLipstickFilter != null) {
-            mLipstickFilter.Destroy();
-            mLipstickFilter = null;
         }
 
         if (mSourceRawData != null) {

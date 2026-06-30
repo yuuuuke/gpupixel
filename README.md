@@ -104,7 +104,7 @@ YUV_420_888 → RGBA (GPU 旋转)
 - **核心库**: [GPUPixel](https://github.com/pixpark/gpupixel) — C++11 + OpenGL/ES 美颜引擎
 - **推理框架**: [TensorFlow Lite](https://www.tensorflow.org/lite) (Android `Interpreter` API)
 - **模型转换**: TensorFlow 2.x Keras → SavedModel → TFLite (FP16/FP32)
-- **面部检测**: MarsFaceLandmarker (GPUPixel 内置, 106点 landmarks)
+- **面部检测**: 支持外部人脸检测器接入 (106点 landmarks)
 
 ---
 

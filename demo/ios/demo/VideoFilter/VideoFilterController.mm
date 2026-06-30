@@ -20,10 +20,6 @@ using namespace gpupixel;
   std::shared_ptr<SinkRawData> _sinkRawData;
   std::shared_ptr<SinkView> _gpuPixelView;
   std::shared_ptr<BeautyFaceFilter> _beautyFaceFilter;
-  std::shared_ptr<FaceReshapeFilter> _faceReshapeFilter;
-  std::shared_ptr<gpupixel::LipstickFilter> _lipstickFilter;
-  std::shared_ptr<gpupixel::BlusherFilter> _blusherFilter;
-  std::shared_ptr<gpupixel::FaceDetector> _faceDetector;
 }
 
 // Filter intensity
@@ -31,10 +27,6 @@ using namespace gpupixel;
 @property(nonatomic, assign) CGFloat blurValue;
 @property(nonatomic, assign) CGFloat whitenValue;
 @property(nonatomic, assign) CGFloat saturationValue;
-@property(nonatomic, assign) CGFloat faceSlimValue;
-@property(nonatomic, assign) CGFloat eyeEnlargeValue;
-@property(nonatomic, assign) CGFloat lipstickValue;
-@property(nonatomic, assign) CGFloat blusherValue;
 
 // UI
 @property(strong, nonatomic) VideoCapturer* videoCapturer;
@@ -83,7 +75,7 @@ using namespace gpupixel;
 - (FilterToolbarView*)filterToolbarView {
   if (!_filterToolbarView) {
     NSArray* filterTitles =
-        @[ @"锐化", @"磨皮", @"美白", @"瘦脸", @"大眼", @"口红", @"腮红" ];
+        @[ @"锐化", @"磨皮", @"美白" ];
     _filterToolbarView = [[FilterToolbarView alloc] initWithFrame:CGRectZero
                                                      filterTitles:filterTitles];
     _filterToolbarView.delegate = self;
@@ -123,16 +115,9 @@ using namespace gpupixel;
   _sourceRawData = SourceRawData::Create();
 
   _beautyFaceFilter = BeautyFaceFilter::Create();
-  _faceReshapeFilter = FaceReshapeFilter::Create();
-  _lipstickFilter = LipstickFilter::Create();
-  _blusherFilter = BlusherFilter::Create();
   _sinkRawData = SinkRawData::Create();
-  _faceDetector = FaceDetector::Create();
 
-  _sourceRawData->AddSink(_lipstickFilter)
-      ->AddSink(_blusherFilter)
-      ->AddSink(_faceReshapeFilter)
-      ->AddSink(_beautyFaceFilter)
+  _sourceRawData->AddSink(_beautyFaceFilter)
       ->AddSink(_gpuPixelView);
 
   _beautyFaceFilter->AddSink(_sinkRawData);
@@ -192,9 +177,6 @@ using namespace gpupixel;
 }
 - (void)destroyGPUPixel {
   _beautyFaceFilter = nil;
-  _faceReshapeFilter = nil;
-  _lipstickFilter = nil;
-  _blusherFilter = nil;
   _gpuPixelView = nil;
   _sinkRawData = nil;
   _sourceRawData = nil;
@@ -254,26 +236,6 @@ using namespace gpupixel;
   _saturationValue = value;
 }
 
-- (void)setFaceSlimValue:(CGFloat)value {
-  _faceSlimValue = value;
-  _faceReshapeFilter->SetFaceSlimLevel(value / 100);
-}
-
-- (void)setEyeEnlargeValue:(CGFloat)value {
-  _eyeEnlargeValue = value;
-  _faceReshapeFilter->SetEyeZoomLevel(value / 50);
-}
-
-- (void)setLipstickValue:(CGFloat)value {
-  _lipstickValue = value;
-  _lipstickFilter->SetBlendLevel(value / 10);
-}
-
-- (void)setBlusherValue:(CGFloat)value {
-  _blusherValue = value;
-  _blusherFilter->SetBlendLevel(value / 10);
-}
-
 #pragma mark - VCVideoCapturerDelegate
 // 相机帧回调处理
 - (void)videoCaptureOutputDataCallback:(CMSampleBufferRef)sampleBuffer {
@@ -288,16 +250,7 @@ using namespace gpupixel;
   auto stride = CVPixelBufferGetBytesPerRow(imageBuffer);
   auto pixels = (const uint8_t*)CVPixelBufferGetBaseAddress(imageBuffer);
 
-  // 使用FaceDetector进行人脸检测
-  std::vector<float> landmarks =
-      _faceDetector->Detect(pixels, width, height, stride,
-                            GPUPIXEL_MODE_FMT_VIDEO, GPUPIXEL_FRAME_TYPE_BGRA);
-
-  if (!landmarks.empty()) {
-    _lipstickFilter->SetFaceLandmarks(landmarks);
-    _blusherFilter->SetFaceLandmarks(landmarks);
-    _faceReshapeFilter->SetFaceLandmarks(landmarks);
-  }
+  // Face detection removed (mars-face-kit no longer used)
 
   _sourceRawData->ProcessData(pixels, stride, height, stride,
                               GPUPIXEL_FRAME_TYPE_BGRA);
@@ -334,10 +287,6 @@ using namespace gpupixel;
       _sharpenValue,     // 锐化
       _blurValue,        // 磨皮
       _whitenValue,      // 美白
-      _faceSlimValue,    // 瘦脸
-      _eyeEnlargeValue,  // 大眼
-      _lipstickValue,    // 口红
-      _blusherValue      // 腮红
   };
 
   if (index >= 0 && index < sizeof(filterValues) / sizeof(filterValues[0])) {
@@ -357,18 +306,6 @@ using namespace gpupixel;
     case 2:  // 美白
       [self setWhitenValue:value];
       break;
-    case 3:  // 瘦脸
-      [self setFaceSlimValue:value];
-      break;
-    case 4:  // 大眼
-      [self setEyeEnlargeValue:value];
-      break;
-    case 5:  // 口红
-      [self setLipstickValue:value];
-      break;
-    case 6:  // 腮红
-      [self setBlusherValue:value];
-      break;
     default:
       break;
   }
@@ -380,18 +317,10 @@ using namespace gpupixel;
     _beautyFaceFilter->SetSharpen(_sharpenValue / 5);
     _beautyFaceFilter->SetBlurAlpha(_blurValue / 10);
     _beautyFaceFilter->SetWhite(_whitenValue / 20);
-    _faceReshapeFilter->SetFaceSlimLevel(_faceSlimValue / 100);
-    _faceReshapeFilter->SetEyeZoomLevel(_eyeEnlargeValue / 50);
-    _lipstickFilter->SetBlendLevel(_lipstickValue / 10);
-    _blusherFilter->SetBlendLevel(_blusherValue / 10);
   } else {
     _beautyFaceFilter->SetSharpen(0);
     _beautyFaceFilter->SetBlurAlpha(0);
     _beautyFaceFilter->SetWhite(0);
-    _faceReshapeFilter->SetFaceSlimLevel(0);
-    _faceReshapeFilter->SetEyeZoomLevel(0);
-    _lipstickFilter->SetBlendLevel(0);
-    _blusherFilter->SetBlendLevel(0);
   }
 }
 

@@ -18,41 +18,24 @@ description: 本文介绍如何在 GPUPixel 库中使用美颜特效滤镜。
    target_raw_output_ = SinkRawData::Create();
 
    // 创建滤镜
-   lipstick_filter_ = LipstickFilter::Create();
-   blusher_filter_ = BlusherFilter::Create();
-   face_reshape_filter_ = FaceReshapeFilter::Create();
    beauty_face_filter_ = BeautyFaceFilter::Create();
 
-   // 创建人脸检测器（需启用 GPUPIXEL_ENABLE_FACE_DETECTOR）
-   face_detector_ = FaceDetector::Create();
-
    // 链接滤镜链
-   gpuPixelRawInput->AddSink(lipstick_filter_)
-                  ->AddSink(blusher_filter_)
-                  ->AddSink(face_reshape_filter_)
-                  ->AddSink(beauty_face_filter_)
+   gpuPixelRawInput->AddSink(beauty_face_filter_)
                   ->AddSink(target_raw_output_);
 ```
 
-在每帧处理前，用人脸检测器检测关键点并传给需要面部特征的滤镜：
+在每帧处理前，如有需要可将人脸关键点传给美颜滤镜（需要外部人脸检测器，106 点格式）：
 
 ```cpp
-   // 获取当前帧图像数据（宽、高、stride 等）
-   const uint8_t* buffer = ...;  // 例如从相机或其它输入获取
-   int width = ..., height = ..., stride = ...;
-
-   std::vector<float> landmarks = face_detector_->Detect(
-       buffer, width, height, stride,
-       GPUPIXEL_MODE_FMT_PICTURE, GPUPIXEL_FRAME_TYPE_RGBA);
+   // 从外部人脸检测器获取关键点（106 点，归一化 0-1）
+   std::vector<float> landmarks = ...;  // 212 个浮点数 (x0,y0,x1,y1,...,x105,y105)
 
    if (!landmarks.empty()) {
-      lipstick_filter_->SetFaceLandmarks(landmarks);
-      blusher_filter_->SetFaceLandmarks(landmarks);
-      face_reshape_filter_->SetFaceLandmarks(landmarks);
+      beauty_face_filter_->SetFaceLandmarks(landmarks);
    }
 
-   // 再执行滤镜链：使用 SourceRawData 时调用 ProcessData 送入本帧并触发渲染；
-   // 若使用 SourceImage，则改为先取 buffer = source->GetRgbaImageBuffer() 再 source->Render()
+   // 再执行滤镜链
    gpuPixelRawInput->ProcessData(buffer, width, height, stride,
                                 GPUPIXEL_FRAME_TYPE_RGBA);
 ```
@@ -71,22 +54,6 @@ beauty_face_filter_->SetBlurAlpha(value/10);
 beauty_face_filter_->SetWhite(value/20);
 ```
 
-### 美型滤镜
+### 美颜滤镜（仅）
 
-```cpp
-// 设置瘦脸程度 (0.0-1.0)
-face_reshape_filter_->SetFaceSlimLevel(value/100);
-
-// 设置大眼程度 (0.0-1.0)
-face_reshape_filter_->SetEyeZoomLevel(value/50);
-```
-
-### 美妆滤镜
-
-```cpp
-// 设置口红浓度 (0.0-1.0)
-lipstick_filter_->SetBlendLevel(value/10);
-
-// 设置腮红浓度 (0.0-1.0)
-blusher_filter_->SetBlendLevel(value/10);
-```
+`BeautyFaceFilter` 提供面部感知的磨皮和美白功能。需要从外部检测器传入人脸关键点以获得最佳效果。如未设置关键点，会退化到皮肤颜色启发式或使用 `SetSkinMask()` 提供的皮肤遮罩。

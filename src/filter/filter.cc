@@ -18,10 +18,7 @@ init_filter_factory() {
 
   // Beauty filters
   factory["BeautyFaceFilter"] = BeautyFaceFilter::Create;
-  factory["FaceReshapeFilter"] = FaceReshapeFilter::Create;
-  factory["LipstickFilter"] = LipstickFilter::Create;
-  factory["BlusherFilter"] = BlusherFilter::Create;
-  factory["FaceMakeupFilter"] = FaceMakeupFilter::Create;
+  // (FaceReshapeFilter, LipstickFilter, BlusherFilter, FaceMakeupFilter removed)
 
   // // Basic adjustment filters
   // factory["ContrastFilter"] = ContrastFilter::Create;

@@ -41,7 +41,6 @@ set(common_source_files
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/sobel_edge_detection_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/sphere_refraction_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/directional_sobel_edge_detection_filter.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/filter/blusher_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/box_high_pass_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/luminance_range_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/box_blur_filter.cc
@@ -58,7 +57,6 @@ set(common_source_files
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/color_matrix_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/exposure_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/rgb_filter.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/filter/face_makeup_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/hue_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/nearby_sampling3x3_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/posterize_filter.cc
@@ -71,22 +69,16 @@ set(common_source_files
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/saturation_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/emboss_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/grayscale_filter.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/filter/lipstick_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/box_mono_blur_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/box_difference_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/crosshatch_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/filter_group.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/gaussian_blur_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/beauty_face_filter.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/filter/face_reshape_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/white_balance_filter.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/filter/smooth_toon_filter.cc)
 
-# Add face detection source files based on options
-if(GPUPIXEL_ENABLE_FACE_DETECTOR)
-  list(APPEND common_source_files
-       ${CMAKE_CURRENT_SOURCE_DIR}/face_detector/face_detector.cc)
-endif()
+# Add face detection source files based on options (removed - mars-face-kit no longer used)
 
 set(objc_source_files ${CMAKE_CURRENT_SOURCE_DIR}/sink/sink_view.cc
                       ${CMAKE_CURRENT_SOURCE_DIR}/sink/objc_view.mm)
@@ -100,7 +92,6 @@ set(jni_source_files
     ${CMAKE_CURRENT_SOURCE_DIR}/android/jni/jni_helpers.h
     ${CMAKE_CURRENT_SOURCE_DIR}/android/jni/jni_helpers.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/android/jni/jni_source_image.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/android/jni/jni_face_detector.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/android/jni/jni_texture_processor.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/android/jni/jni_sink_raw_data.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/android/jni/jni_sink_raw_yuv.cc
@@ -120,13 +111,7 @@ set(public_common_header_files
     ${PROJECT_SOURCE_DIR}/include/gpupixel/gpupixel.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/gpupixel_define.h)
 
-# Add face detection header files based on options
-if(GPUPIXEL_ENABLE_FACE_DETECTOR)
-  set(public_face_detector_header_files
-      ${PROJECT_SOURCE_DIR}/include/gpupixel/face_detector/face_detector.h)
-else()
-  set(public_face_detector_header_files "")
-endif()
+# Add face detection header files based on options (removed)
 
 set(public_source_header_files
     ${PROJECT_SOURCE_DIR}/include/gpupixel/source/source.h
@@ -159,7 +144,6 @@ set(public_filter_header_files
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/grayscale_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/toon_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/contrast_filter.h
-    ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/lipstick_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/directional_non_maximum_suppression_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/glass_sphere_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/sketch_filter.h
@@ -170,13 +154,10 @@ set(public_filter_header_files
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/sphere_refraction_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/color_matrix_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/hue_filter.h
-    ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/blusher_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/bilateral_filter.h
-    ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/face_reshape_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/box_mono_blur_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/nearby_sampling3x3_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/gaussian_blur_mono_filter.h
-    ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/face_makeup_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/emboss_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/canny_edge_detection_filter.h
     ${PROJECT_SOURCE_DIR}/include/gpupixel/filter/box_difference_filter.h
@@ -213,7 +194,6 @@ set(internal_jni_header_files
 
 set(lib_header_code_files
     ${public_common_header_files}
-    ${public_face_detector_header_files}
     ${public_source_header_files}
     ${public_sink_header_files}
     ${public_filter_header_files}
@@ -230,8 +210,6 @@ elseif(${CMAKE_SYSTEM_NAME} MATCHES "Darwin" OR ${CMAKE_SYSTEM_NAME} MATCHES
 endif()
 
 set(lib_image_resource_files
-    ${CMAKE_CURRENT_SOURCE_DIR}/res/mouth.png
-    ${CMAKE_CURRENT_SOURCE_DIR}/res/blusher.png
     ${CMAKE_CURRENT_SOURCE_DIR}/res/lookup_gray.png
     ${CMAKE_CURRENT_SOURCE_DIR}/res/lookup_light.png
     ${CMAKE_CURRENT_SOURCE_DIR}/res/lookup_custom.png
@@ -239,18 +217,12 @@ set(lib_image_resource_files
     ${CMAKE_CURRENT_SOURCE_DIR}/res/lookup_skin.png)
 
 set(lib_models_resource_files
-    ${PROJECT_SOURCE_DIR}/third_party/mars-face-kit/models/face_align.mars_model
-    ${PROJECT_SOURCE_DIR}/third_party/mars-face-kit/models/face_det.mars_model)
+    )
 
 if(GPUPIXEL_AAPL_FMWK)
   foreach(hdr ${public_common_header_files})
     set_source_files_properties(${hdr} PROPERTIES MACOSX_PACKAGE_LOCATION
                                                   Headers)
-  endforeach()
-
-  foreach(hdr ${public_face_detector_header_files})
-    set_source_files_properties(${hdr} PROPERTIES MACOSX_PACKAGE_LOCATION
-                                                  Headers/face_detector)
   endforeach()
 
   foreach(hdr ${public_source_header_files})
@@ -283,10 +255,7 @@ if(GPUPIXEL_AAPL_FMWK)
                                                     Resources/res)
   endforeach()
 
-  foreach(model ${lib_models_resource_files})
-    set_source_files_properties(${model} PROPERTIES MACOSX_PACKAGE_LOCATION
-                                                    Resources/models)
-  endforeach()
+  # (model resources for framework removed)
 endif()
 
 # Library configuration
@@ -453,12 +422,7 @@ elseif(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
                                                       ghc::filesystem)
 endif()
 
-if(GPUPIXEL_ENABLE_FACE_DETECTOR)
-  target_link_libraries(${gpupixel_libs_name} PRIVATE marsface::marsface)
-  if(APPLE)
-    target_link_libraries(${gpupixel_libs_name} PRIVATE mnn)
-  endif()
-endif()
+# (mars-face-kit linking removed)
 
 if(GPUPIXEL_INSTALL)
   # install header
@@ -478,19 +442,12 @@ if(GPUPIXEL_INSTALL)
     DESTINATION res
     COMPONENT resource)
 
-  # install model resource
-  install(
-    FILES ${lib_models_resource_files}
-    DESTINATION models
-    COMPONENT resource)
+  # (model resource install removed)
 
   # install image resource
   foreach(image ${lib_image_resource_files})
     file(COPY ${image} DESTINATION ${BUILD_OUTPUT_DIR}/res)
   endforeach()
 
-  # install model resource
-  foreach(model ${lib_models_resource_files})
-    file(COPY ${model} DESTINATION ${BUILD_OUTPUT_DIR}/models)
-  endforeach()
+  # (model resource install removed)
 endif()
